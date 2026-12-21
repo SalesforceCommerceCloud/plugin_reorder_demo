@@ -28,7 +28,12 @@ server.get('Reorder', function (req, res, next) {
     var paymentMethod = paymentIntent.paymentMethod;
 
     var order = offSessionOrders.reorder(req.currentCustomer.raw, prevOrder, paymentMethod);
-    res.redirect(URLUtils.url('Order-Details', 'orderID', order.orderNo));
+    if (!order) {
+        // Payment could not be validated; the order was failed and nothing was placed
+        res.redirect(URLUtils.https('Order-Details', 'orderID', prevOrder.orderNo, 'reorderError', 'payment'));
+    } else {
+        res.redirect(URLUtils.url('Order-Details', 'orderID', order.orderNo));
+    }
 
     next();
 });

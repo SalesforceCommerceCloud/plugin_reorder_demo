@@ -14,9 +14,14 @@
         <isinclude template="components/breadcrumbs/pageBreadcrumbs"/>
         <div class="row justify-content-center">
             <div class="col-sm-8 col-md-6">
+                <isif condition="${request.httpParameterMap.reorderError.stringValue === 'payment'}">
+                    <div class="alert alert-danger" role="alert">
+                        ${Resource.msg('error.reorder.payment', 'payment', null)}
+                    </div>
+                </isif>
                 <isinclude template="checkout/confirmation/confirmationDetails" />
                 <div>
-                    <a href="" class="col-12 btn btn-save btn-block btn-primary" data-toggle="modal" data-target="#reorderModal">
+                    <a href="" class="col-12 btn btn-save btn-block btn-primary" data-toggle="modal" data-target="#reorderModal" data-bs-toggle="modal" data-bs-target="#reorderModal">
                         ${Resource.msg('label.account.reorder', 'payment', null);}
                     </a>
                 </div>
@@ -34,7 +39,7 @@
         <div class="modal-content reorder-confirmation">
             <div class="modal-header">
                 ${Resource.msg('label.account.reorder.model.title', 'payment', null);}
-                <button type="button" class="close pull-right" data-dismiss="modal">
+                <button type="button" class="close pull-right" data-dismiss="modal" data-bs-dismiss="modal">
                     <span aria-hidden="true">&times;</span>
                     <span class="sr-only"> </span>
                 </button>

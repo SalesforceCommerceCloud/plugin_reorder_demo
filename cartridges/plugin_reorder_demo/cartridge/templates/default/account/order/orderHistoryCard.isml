@@ -28,7 +28,7 @@
                 <p>${Resource.msg('label.orderhistory.orderstatus','account',null)} <span class="dashboard-order-card-status">${order.orderStatus}</span></p>
                 <isinclude template="account/order/shippingTitle"/>
                 <div>
-                    <a href="" class="col-4 btn btn-save btn-block btn-primary" data-toggle="modal" data-target="${"#"}reorderModal-${order.orderNumber}">
+                    <a href="" class="col-4 btn btn-save btn-block btn-primary" data-toggle="modal" data-target="${"#"}reorderModal-${order.orderNumber}" data-bs-toggle="modal" data-bs-target="${"#"}reorderModal-${order.orderNumber}">
                     ${Resource.msg('label.account.reorder', 'payment', null);}
                     </a>
                 </div>
@@ -57,7 +57,7 @@
         <div class="modal-content reorder-confirmation">
             <div class="modal-header">
                 ${Resource.msg('label.account.reorder.model.title', 'payment', null);}
-                <button type="button" class="close pull-right" data-dismiss="modal">
+                <button type="button" class="close pull-right" data-dismiss="modal" data-bs-dismiss="modal">
                     <span aria-hidden="true">&times;</span>
                     <span class="sr-only"> </span>
                 </button>
