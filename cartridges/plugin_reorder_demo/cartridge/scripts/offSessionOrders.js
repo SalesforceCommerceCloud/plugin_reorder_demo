@@ -3,13 +3,15 @@
  * @param {dw.customer.Customer} customer - customer
  * @param {dw.order.Order} prevOrder - previous order
  * @param {dw.extensions.payments.SalesforcePaymentMethod} paymentMethod - payment method used in previous order
- * @returns {dw.order.Order} created order
+ * @returns {dw.order.Order|null} created order, or null if the payment could not be validated and the order was failed
  */
 function reorder(customer, prevOrder, paymentMethod) {
     var BasketMgr = require('dw/order/BasketMgr');
+    var Logger = require('dw/system/Logger');
     var PaymentTransaction = require('dw/order/PaymentTransaction');
     var SalesforcePaymentMethod = require('dw/extensions/payments/SalesforcePaymentMethod');
     var SalesforcePaymentsMgr = require('dw/extensions/payments/SalesforcePaymentsMgr');
+    var OrderMgr = require('dw/order/OrderMgr');
     var Transaction = require('dw/system/Transaction');
 
     var basketCalculationHelpers = require('*/cartridge/scripts/helpers/basketCalculationHelpers');
@@ -17,8 +19,10 @@ function reorder(customer, prevOrder, paymentMethod) {
     var COHelpers = require('*/cartridge/scripts/checkout/checkoutHelpers');
     var validationHelpers = require('*/cartridge/scripts/helpers/basketValidationHelpers');
     var collections = require('*/cartridge/scripts/util/collections');
+    var paymentHelpers = require('*/cartridge/scripts/helpers/paymentHelpers');
 
     var order;
+    var paymentFailed = false;
     Transaction.wrap(function () {
         // Create a basket
         var basket = BasketMgr.currentOrNewBasket;
@@ -66,33 +70,48 @@ function reorder(customer, prevOrder, paymentMethod) {
         // add note to source order
         prevOrder.addNote('Reorder note', 'Used to create new order ' + order.currentOrderNo + ' to make the purchase again.');
 
-        // Confirm the payment
-        SalesforcePaymentsMgr.confirmPaymentIntent(order, paymentMethod, 'SUBSCRIPTION');
+        // Confirm the payment; an exception from the payments service is treated as a failed payment
+        var confirmStatus;
+        var confirmFailed = false;
+        try {
+            confirmStatus = SalesforcePaymentsMgr.confirmPaymentIntent(order, paymentMethod, {});
+        } catch (e) {
+            confirmFailed = true;
+            Logger.error('Reorder payment confirmation failed for order {0}: {1}', order.orderNo, e.message);
+        }
 
         // Validate Stripe payment
-        var paymentIntentValidation = validationHelpers.validatePaymentIntent(order, true);
-        if (!paymentIntentValidation.error) {
-            var paymentInstrument = paymentIntentValidation.paymentInstrument;
-            var paymentIntent = paymentIntentValidation.paymentIntent;
+        var paymentIntentValidation = confirmFailed
+            ? { error: true }
+            : validationHelpers.validatePaymentIntent(order, true);
+        if (confirmFailed || confirmStatus.error || paymentIntentValidation.error) {
+            // Payment was not confirmed: reverse any payment and fail the order instead of placing it
+            paymentHelpers.reversePaymentIfNecessary(order);
+            OrderMgr.failOrder(order, false);
+            paymentFailed = true;
+            return;
+        }
 
-            // Update the details in the payment instrument
-            var paymentDetails = paymentIntent.paymentMethod.getPaymentDetails(paymentInstrument);
-            SalesforcePaymentsMgr.setPaymentDetails(paymentInstrument, paymentDetails);
+        var paymentInstrument = paymentIntentValidation.paymentInstrument;
+        var paymentIntent = paymentIntentValidation.paymentIntent;
 
-            // Update the payment transaction
-            var paymentTransaction = paymentInstrument.paymentTransaction;
-            paymentTransaction.amount = paymentIntent.amount;
-            paymentTransaction.transactionID = paymentIntent.ID;
+        // Update the details in the payment instrument
+        var paymentDetails = paymentIntent.paymentMethod.getPaymentDetails(paymentInstrument);
+        SalesforcePaymentsMgr.setPaymentDetails(paymentInstrument, paymentDetails);
 
-            // "Auth" only if manual capture is enabled for credit card payment, everything else
-            // is "Capture".
-            var configuration = configurationHelper.getConfiguration();
-            if (paymentIntent.paymentMethod.type === SalesforcePaymentMethod.TYPE_CARD
-                && configuration.cardCaptureAutomatic === false) {
-                paymentTransaction.type = PaymentTransaction.TYPE_AUTH;
-            } else {
-                paymentTransaction.type = PaymentTransaction.TYPE_CAPTURE;
-            }
+        // Update the payment transaction
+        var paymentTransaction = paymentInstrument.paymentTransaction;
+        paymentTransaction.amount = paymentIntent.amount;
+        paymentTransaction.transactionID = paymentIntent.ID;
+
+        // "Auth" only if manual capture is enabled for credit card payment, everything else
+        // is "Capture".
+        var configuration = configurationHelper.getConfiguration();
+        if (paymentIntent.paymentMethod.type === SalesforcePaymentMethod.TYPE_CARD
+            && configuration.cardCaptureAutomatic === false) {
+            paymentTransaction.type = PaymentTransaction.TYPE_AUTH;
+        } else {
+            paymentTransaction.type = PaymentTransaction.TYPE_CAPTURE;
         }
 
         // Place the order
@@ -102,7 +121,7 @@ function reorder(customer, prevOrder, paymentMethod) {
         }
     });
 
-    return order;
+    return paymentFailed ? null : order;
 }
 
 exports.reorder = reorder;
