@@ -66,9 +66,11 @@
                 ${Resource.msg('label.account.reorder.model.content', 'payment', null);}
             </div>
             <div class="modal-footer">
-                <a href="${URLUtils.url('Account-Reorder', 'orderID', order.orderNumber)}"
-                   class="col-3 btn btn-save btn-block btn-primary"
-                   aria-label="${Resource.msg('label.addressbook.addnewaddress','account',null)}">${Resource.msg('label.account.reorder', 'payment', null);}</a>
+                <form action="${URLUtils.url('Account-Reorder')}" method="post" class="col-3 p-0">
+                    <input type="hidden" name="orderID" value="${order.orderNumber}"/>
+                    <input type="hidden" name="${pdict.csrf.tokenName}" value="${pdict.csrf.token}"/>
+                    <button type="submit" class="btn btn-save btn-block btn-primary">${Resource.msg('label.account.reorder', 'payment', null);}</button>
+                </form>
             </div>
         </div>
     </div>
